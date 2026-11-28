@@ -7,6 +7,7 @@
 //
 
 import Cocoa
+import Sparkle
 
 final class Menu: NSResponder, NSMenuDelegate {
     let viewModel: MenuViewModel
@@ -27,14 +28,14 @@ final class Menu: NSResponder, NSMenuDelegate {
     var keepScreenOnMenuItem: NSMenuItem! = nil
     var launchAtLoginMenuItem: NSMenuItem! = nil
 
-    init(state: ObservableState) {
+    init(state: ObservableState, updaterController: SPUStandardUpdaterController) {
         self.viewModel = MenuViewModel(state: state)
         self.timeRemainingMenuItem = RemainingMenuItem(state: state)
         self.timeoutSubmenu = TimeoutSubmenu(state: state)
 
         super.init()
 
-        setupStructure()
+        setupStructure(updaterController: updaterController)
         setupInteractions()
     }
 
@@ -42,8 +43,8 @@ final class Menu: NSResponder, NSMenuDelegate {
         fatalError("init(coder:) has not been implemented")
     }
 
-    private func setupStructure() {
-         self.activateMenuItem = MenuItem(title: "Activate", keyEquivalent: "a") { [viewModel] item in
+    private func setupStructure(updaterController: SPUStandardUpdaterController) {
+        self.activateMenuItem = MenuItem(title: "Activate", keyEquivalent: "a") { [viewModel] item in
             let currentState = item.title == "Deactivate"
             viewModel.updateActivate(!currentState)
         }
@@ -60,6 +61,12 @@ final class Menu: NSResponder, NSMenuDelegate {
         let sleepMenuItem = MenuItem(title: "Sleep", keyEquivalent: nil) { [viewModel] _ in
             viewModel.sleepAction()
         }
+        let updatesMenuItem = NSMenuItem(
+            title: "Check for Updates…",
+            action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
+            keyEquivalent: ""
+        )
+        updatesMenuItem.target = updaterController
         let quitMenuItem = MenuItem(title: "Quit Caffeinate", keyEquivalent: "q") { [viewModel] _ in
             viewModel.quit()
         }
@@ -77,6 +84,7 @@ final class Menu: NSResponder, NSMenuDelegate {
             sleepMenuItem,
             .separator(),
 
+            updatesMenuItem,
             quitMenuItem
         ]
         statusBarItem.menu?.delegate = self

@@ -11,19 +11,18 @@ Updates the app marketing version and/or build number in Info.plist.
 
 Options:
   --plist PATH      Info.plist path. Default: ./Caffeinate/Info.plist
-  --version VALUE   Set CFBundleShortVersionString explicitly.
+  --version VALUE   Set the marketing version and increment the build number.
   --build NUMBER    Set CFBundleVersion explicitly.
-  --major           Increment the major version and reset the build number to 1.
-  --minor           Increment the minor version and reset the build number to 1.
-  --patch           Increment the patch version and reset the build number to 1.
+  --major           Increment the major version and increment the build number.
+  --minor           Increment the minor version and increment the build number.
+  --patch           Increment the patch version and increment the build number.
   --bump-build      Increment the build number by 1.
-  --reset-build     Reset the build number to 1 after changing the marketing version.
   --print           Print the current version/build and exit.
   -h, --help        Show this help.
 
 Examples:
   ./scripts/set-version.sh --print
-  ./scripts/set-version.sh 1.1.0 --build 1
+  ./scripts/set-version.sh 1.4
   ./scripts/set-version.sh --patch
   ./scripts/set-version.sh --bump-build
 EOF
@@ -70,7 +69,6 @@ EXPLICIT_VERSION=""
 EXPLICIT_BUILD=""
 VERSION_BUMP=""
 BUMP_BUILD=0
-RESET_BUILD=0
 PRINT_ONLY=0
 
 while [[ $# -gt 0 ]]; do
@@ -94,10 +92,6 @@ while [[ $# -gt 0 ]]; do
       ;;
     --bump-build)
       BUMP_BUILD=1
-      shift
-      ;;
-    --reset-build)
-      RESET_BUILD=1
       shift
       ;;
     --print)
@@ -133,7 +127,7 @@ CURRENT_BUILD="$(plist_read CFBundleVersion)"
 [[ "$CURRENT_BUILD" =~ ^[0-9]+$ ]] || fail "Current CFBundleVersion is not numeric: $CURRENT_BUILD"
 
 if [[ $PRINT_ONLY -eq 1 ]]; then
-  if [[ -n "$EXPLICIT_VERSION" || -n "$EXPLICIT_BUILD" || -n "$VERSION_BUMP" || $BUMP_BUILD -eq 1 || $RESET_BUILD -eq 1 ]]; then
+  if [[ -n "$EXPLICIT_VERSION" || -n "$EXPLICIT_BUILD" || -n "$VERSION_BUMP" || $BUMP_BUILD -eq 1 ]]; then
     fail "--print cannot be combined with version changes."
   fi
 
@@ -171,8 +165,6 @@ if [[ -n "$VERSION_BUMP" ]]; then
       NEW_VERSION="${VERSION_MAJOR}.${VERSION_MINOR}.$((VERSION_PATCH + 1))"
       ;;
   esac
-
-  RESET_BUILD=1
 fi
 
 if [[ -n "$EXPLICIT_BUILD" && $BUMP_BUILD -eq 1 ]]; then
@@ -181,11 +173,10 @@ fi
 
 if [[ -n "$EXPLICIT_BUILD" ]]; then
   [[ "$EXPLICIT_BUILD" =~ ^[1-9][0-9]*$ ]] || fail "Build number must be a positive integer."
+  (( EXPLICIT_BUILD > CURRENT_BUILD )) || fail "Sparkle requires an increasing build number."
   NEW_BUILD="$EXPLICIT_BUILD"
-elif [[ $BUMP_BUILD -eq 1 ]]; then
+elif [[ $BUMP_BUILD -eq 1 || "$NEW_VERSION" != "$CURRENT_VERSION" ]]; then
   NEW_BUILD="$((CURRENT_BUILD + 1))"
-elif [[ $RESET_BUILD -eq 1 && "$NEW_VERSION" != "$CURRENT_VERSION" ]]; then
-  NEW_BUILD="1"
 fi
 
 if [[ "$NEW_VERSION" == "$CURRENT_VERSION" && "$NEW_BUILD" == "$CURRENT_BUILD" ]]; then

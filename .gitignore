@@ -10,6 +10,11 @@ __MACOSX
 !default.perspectivev3
 *.xcworkspace
 !default.xcworkspace
+!Caffeinate.xcodeproj/project.xcworkspace/
+Caffeinate.xcodeproj/project.xcworkspace/*
+!Caffeinate.xcodeproj/project.xcworkspace/xcshareddata/
+Caffeinate.xcodeproj/project.xcworkspace/xcshareddata/*
+!Caffeinate.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
 xcuserdata
 profile
 *.moved-aside

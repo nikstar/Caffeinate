@@ -21,7 +21,7 @@ final class Caffeinate {
                 return
             }
 
-            print("Caffeinate: received new state: \((state.isActive, state.settings.keepScreenOn, state.settings.timeout))")
+            AppLog.power.debug("Sleep prevention active: \(state.isActive), keep display on: \(state.settings.keepScreenOn)")
             if state.isActive {
                 self.start(settings: state.settings)
             } else {
@@ -51,7 +51,7 @@ final class Caffeinate {
         do {
             try process.run()
         } catch {
-            print("Caffeinate: failed to launch process: \(error)")
+            AppLog.power.error("Could not start caffeinate: \(error)")
             state.update(\.isActive, false)
             return
         }
@@ -67,12 +67,12 @@ final class Caffeinate {
             process = nil
         }
         guard p.isRunning else {
-            print("Caffeinate: process has already finished with status: \(p.terminationStatus)")
+            AppLog.power.debug("caffeinate already exited with status \(p.terminationStatus)")
             return
         }
         p.terminate()
         p.waitUntilExit()
-        print("Caffeinate: process terminated with status: \(p.terminationStatus)")
+        AppLog.power.debug("Stopped caffeinate with status \(p.terminationStatus)")
     }
 
     func processDidTerminate() {
@@ -88,8 +88,8 @@ final class Caffeinate {
             forName: Process.didTerminateNotification,
             object: process,
             queue: .main
-        ) { [weak self] note in
-            print("Caffeinate: received notification: \(note.name.rawValue)")
+        ) { [weak self] _ in
+            AppLog.power.debug("caffeinate finished")
             self?.processDidTerminate()
             self?.stopWatchingForTermination()
         }

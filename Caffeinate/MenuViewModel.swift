@@ -113,11 +113,32 @@ final class LaunchAtLoginService {
     }
 
     func toggle() {
-        switch status {
-        case .enabled, .requiresApproval:
-            setEnabled(false)
-        case .notRegistered, .unavailable:
-            setEnabled(true)
+        let service = SMAppService.mainApp
+        defer { refreshStatus() }
+
+        do {
+            switch service.status {
+            case .enabled:
+                try service.unregister()
+            case .notRegistered:
+                try service.register()
+                if service.status == .requiresApproval {
+                    SMAppService.openSystemSettingsLoginItems()
+                }
+            case .requiresApproval:
+                SMAppService.openSystemSettingsLoginItems()
+            case .notFound:
+                presentAlert(title: "Launch at Login Unavailable", message: "macOS could not find Caffeinate as a login item.")
+            @unknown default:
+                presentAlert(title: "Launch at Login Unavailable", message: "macOS reported an unknown login item status.")
+            }
+        } catch {
+            if service.status == .requiresApproval {
+                SMAppService.openSystemSettingsLoginItems()
+            } else {
+                AppLog.login.error("Could not change login item registration: \(error)")
+                presentAlert(title: "Launch at Login Failed", message: error.localizedDescription)
+            }
         }
     }
 
@@ -132,58 +153,18 @@ final class LaunchAtLoginService {
         notifyObservers()
     }
 
-    private func setEnabled(_ shouldEnable: Bool) {
-        guard #available(macOS 13.0, *) else {
-            status = .unavailable
-            notifyObservers()
-            presentAlert(
-                title: "Launch at Login Unavailable",
-                message: "This feature requires macOS 13 or newer."
-            )
-            return
-        }
-
-        do {
-            if shouldEnable {
-                try SMAppService.mainApp.register()
-            } else {
-                try SMAppService.mainApp.unregister()
-            }
-        } catch {
-            refreshStatus()
-            presentAlert(
-                title: "Launch at Login Failed",
-                message: error.localizedDescription
-            )
-            return
-        }
-
-        let previousStatus = status
-        status = currentStatus()
-        notifyObservers()
-
-        if shouldEnable, previousStatus != .requiresApproval, status == .requiresApproval {
-            presentAlert(
-                title: "Approval Required",
-                message: "Approve Caffeinate in System Settings > General > Login Items."
-            )
-        }
-    }
-
     private func currentStatus() -> Status {
-        guard #available(macOS 13.0, *) else {
-            return .unavailable
-        }
-
         switch SMAppService.mainApp.status {
         case .enabled:
             return .enabled
         case .requiresApproval:
             return .requiresApproval
-        case .notRegistered, .notFound:
+        case .notRegistered:
             return .notRegistered
+        case .notFound:
+            return .unavailable
         @unknown default:
-            return .notRegistered
+            return .unavailable
         }
     }
 

@@ -1,97 +1,26 @@
 # Caffeinate
-Caffeinate is a fresh take on a status bar app that prevents your computer from going to sleep
+
+Caffeinate is a macOS menu bar app that keeps your Mac awake.
 
 ## Installation
-You can download the latest stable version from [Releases](https://github.com/nikstar/Caffeinate/releases). 
 
-For the app to launch at startup, you will need to add it to *System Preferences → Users & Groups → Login Items*. The app will preserve its state across launches.
+Download the ZIP from the [latest release](https://github.com/nikstar/Caffeinate/releases/latest), extract it, and move Caffeinate to Applications. The universal app runs on Intel and Apple silicon Macs with macOS 15.7 or later.
+
+Choose **Launch at Login** from the Caffeinate menu to start the app when you sign in. If macOS requests approval, select the item to open Login Items in System Settings. Caffeinate preserves its state across launches.
+
+Starting with version 1.4, choose **Check for Updates…** in the menu to install future releases. Update checks are manual. To view diagnostics in Console, filter by the subsystem `me.nikstar.Caffeinate`.
 
 ## Building from source
-1. Open `Caffeinate.xcodeproj` in Xcode 26 or newer.
-2. Build the `Caffeinate` scheme.
 
-## Manual Release
-For a signed, notarized GitHub Release build you need:
+Open `Caffeinate.xcodeproj` in Xcode 26 or later and build the Caffeinate scheme. Xcode resolves the pinned Sparkle package.
 
-1. An active Apple Developer Program membership.
-2. A `Developer ID Application` certificate installed in your login keychain.
-3. Xcode signed into the same team that will ship the app.
-4. A notarytool keychain profile created once on your machine.
+## Publishing a release
 
-Apple references:
-- [Notarizing macOS software before distribution](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
-- [Customizing the notarization workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)
+Use a Mac with the shipping Apple Developer team signed into Xcode, access to Developer ID signing and notarization, and GitHub CLI access to this repository. Sparkle’s Ed25519 private key is stored in the maintainer’s Keychain under the account `me.nikstar.Caffeinate`. Back it up securely. Existing installations trust the corresponding public key in `Caffeinate/Info.plist`.
 
-Recommended one-time setup with an Apple ID app-specific password:
+1. Set the marketing version with `./scripts/set-version.sh 1.5`, or use `--patch`, `--minor`, or `--major`. The helper also increments the internal build number Sparkle uses to order updates.
+2. Add the release notes to `Documentation/Releases/<version>.md`. Commit the changes and push the release commit to `master`.
+3. Run `./scripts/release-macos.sh` at the release commit. It archives both architectures, submits the app to Apple using the Xcode account, and packages the stapled app and checksum in `dist/release/`. If Apple is still processing, run the printed `--resume` command once the submission is accepted. To use a stored notarytool profile, pass `--notary-profile NAME`.
+4. Run `./scripts/create-github-release.sh --release-dir <release-directory> --notes-file Documentation/Releases/<version>.md`. The helper assesses the app from the ZIP with Gatekeeper, signs and verifies the Sparkle feed and archive, then publishes the ZIP, checksum, and feed together. For version 1.5, the release title is **Caffeinate 1.5** and the tag is `v1.5`.
 
-```bash
-xcrun notarytool store-credentials CaffeinateNotary \
-  --apple-id "you@example.com" \
-  --team-id "YOURTEAMID" \
-  --password "app-specific-password"
-```
-
-You can also store an App Store Connect API key profile instead.
-
-Release helper:
-
-```bash
-NOTARY_PROFILE=CaffeinateNotary ./scripts/release-macos.sh
-```
-
-The helper will:
-1. Archive the app in `Release`.
-2. Export a `developer-id` signed `.app`.
-3. Submit a zip to Apple notarization.
-4. Staple the accepted ticket.
-5. Produce a final GitHub Releases-ready zip plus a SHA-256 file in `dist/release/`.
-6. Write `release-metadata.env` so the GitHub release step can reuse the exact artifact paths and tag/title defaults.
-
-## Versioning
-Current version metadata lives in `Caffeinate/Info.plist`.
-
-Inspect the current version:
-
-```bash
-./scripts/set-version.sh --print
-```
-
-Set a new marketing version and build number:
-
-```bash
-./scripts/set-version.sh 1.1.0 --build 1
-```
-
-Or bump them incrementally:
-
-```bash
-./scripts/set-version.sh --patch
-./scripts/set-version.sh --bump-build
-```
-
-## GitHub Release
-Authenticate the GitHub CLI once on your machine:
-
-```bash
-gh auth login
-```
-
-After `release-macos.sh` finishes, publish the newest notarized artifact as a GitHub Release:
-
-```bash
-./scripts/create-github-release.sh
-```
-
-By default this will:
-1. Pick the latest directory under `dist/release/`.
-2. Use tag `v<marketing-version>-<build-number>`.
-3. Create and push that tag from your current `HEAD` if it does not already exist.
-4. Run `gh release create --verify-tag` with the zip and `.sha256` file.
-
-Useful overrides:
-
-```bash
-./scripts/create-github-release.sh --draft
-./scripts/create-github-release.sh --release-dir dist/release/20260317-140741
-./scripts/create-github-release.sh --notes "Manual release"
-```
+To verify a download, place the ZIP and checksum in the same directory and run `shasum -a 256 -c Caffeinate-<version>-macos.zip.sha256`.

@@ -7,7 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		682A2BFE9CCC17686A3E2D94 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 8F1480CFC139202CD12E77D1 /* Sparkle */; };
+		2BC52E1B46C6C6AB6B6C50E8 /* Sparkle-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = F811440A7EF4B719F57A888A /* Sparkle-LICENSE.txt */; };
 		5828C79C1FBCE13300CF3EFE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5828C79B1FBCE13300CF3EFE /* AppDelegate.swift */; };
+		EB684C3E1ACE4872AC71DC48 /* AppLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CCD2CE4DA0148E08188548F /* AppLog.swift */; };
 		5828C79E1FBCE13300CF3EFE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5828C79D1FBCE13300CF3EFE /* Assets.xcassets */; };
 		5828C7C31FBDC34F00CF3EFE /* Caffeinate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5828C7C21FBDC34F00CF3EFE /* Caffeinate.swift */; };
 		5846CCC821B01C6900E58085 /* State.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5846CCC721B01C6900E58085 /* State.swift */; };
@@ -26,8 +29,10 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		F811440A7EF4B719F57A888A /* Sparkle-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Sparkle-LICENSE.txt"; sourceTree = "<group>"; };
 		5828C7981FBCE13300CF3EFE /* Caffeinate.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Caffeinate.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5828C79B1FBCE13300CF3EFE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		0CCD2CE4DA0148E08188548F /* AppLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLog.swift; sourceTree = "<group>"; };
 		5828C79D1FBCE13300CF3EFE /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		5828C7A21FBCE13300CF3EFE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		5828C7A31FBCE13300CF3EFE /* Caffeinate.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Caffeinate.entitlements; sourceTree = "<group>"; };
@@ -52,6 +57,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				682A2BFE9CCC17686A3E2D94 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -91,6 +97,7 @@
 			isa = PBXGroup;
 			children = (
 				5828C79B1FBCE13300CF3EFE /* AppDelegate.swift */,
+				0CCD2CE4DA0148E08188548F /* AppLog.swift */,
 			);
 			name = App;
 			sourceTree = "<group>";
@@ -133,6 +140,7 @@
 				5828C7A21FBCE13300CF3EFE /* Info.plist */,
 				5828C7A31FBCE13300CF3EFE /* Caffeinate.entitlements */,
 				58BD047B21B1F00F00FB98AE /* Resources.swift */,
+				F811440A7EF4B719F57A888A /* Sparkle-LICENSE.txt */,
 			);
 			name = Resources;
 			sourceTree = "<group>";
@@ -163,6 +171,9 @@
 			dependencies = (
 			);
 			name = Caffeinate;
+			packageProductDependencies = (
+				8F1480CFC139202CD12E77D1 /* Sparkle */,
+			);
 			productName = Caffeinate;
 			productReference = 5828C7981FBCE13300CF3EFE /* Caffeinate.app */;
 			productType = "com.apple.product-type.application";
@@ -198,6 +209,9 @@
 				Base,
 			);
 			mainGroup = 5828C78F1FBCE13300CF3EFE;
+			packageReferences = (
+				1A2CE5CFC32E7707AFB0CAFF /* XCRemoteSwiftPackageReference "Sparkle" */,
+			);
 			productRefGroup = 5828C7991FBCE13300CF3EFE /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -213,6 +227,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5828C79E1FBCE13300CF3EFE /* Assets.xcassets in Resources */,
+				2BC52E1B46C6C6AB6B6C50E8 /* Sparkle-LICENSE.txt in Resources */,
 				58BEDD561FFC4B75006120D1 /* MainMenu.xib in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -225,6 +240,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5828C79C1FBCE13300CF3EFE /* AppDelegate.swift in Sources */,
+				EB684C3E1ACE4872AC71DC48 /* AppLog.swift in Sources */,
 				58E70D7421AC8AF400F22C01 /* TimeoutSubmenu.swift in Sources */,
 				58E70D7221AC8A7D00F22C01 /* TimeoutMenuItem.swift in Sources */,
 				5828C7C31FBDC34F00CF3EFE /* Caffeinate.swift in Sources */,
@@ -362,6 +378,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				DEVELOPMENT_TEAM = 6RX8GEVB43;
 				INFOPLIST_FILE = Caffeinate/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 15.7;
 				PRODUCT_BUNDLE_IDENTIFIER = me.nikstar.Caffeinate;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -378,6 +395,7 @@
 				DEVELOPMENT_TEAM = 6RX8GEVB43;
 				ENABLE_HARDENED_RUNTIME = YES;
 				INFOPLIST_FILE = Caffeinate/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 15.7;
 				PRODUCT_BUNDLE_IDENTIFIER = me.nikstar.Caffeinate;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -407,6 +425,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		1A2CE5CFC32E7707AFB0CAFF /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.10.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		8F1480CFC139202CD12E77D1 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1A2CE5CFC32E7707AFB0CAFF /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 5828C7901FBCE13300CF3EFE /* Project object */;
 }

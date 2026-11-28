@@ -15,8 +15,8 @@ Options:
   --release-dir PATH       Specific dist/release/<timestamp> directory. Default: latest.
   --release-root PATH      Release directory root. Default: ./dist/release
   --repo OWNER/REPO        Repository override for gh release create.
-  --tag NAME               Release tag override. Default: v<version>-<build>
-  --title TITLE            Release title override. Default: <App> <version> (<build>)
+  --tag NAME               Release tag override. Default: v<version>
+  --title TITLE            Release title override. Default: <App> <version>
   --target REF             Git ref/commit to tag. Default: HEAD
   --notes TEXT             Additional release notes text.
   --notes-file PATH        Release notes file. Disables generated notes unless explicitly re-enabled.
@@ -75,7 +75,9 @@ parse_artifact_name() {
   if [[ "$artifact_name" =~ ^(.+)-([0-9]+(\.[0-9]+){0,2})-([0-9]+)-macos$ ]]; then
     APP_NAME="${APP_NAME:-${BASH_REMATCH[1]}}"
     VERSION="${VERSION:-${BASH_REMATCH[2]}}"
-    BUILD_NUMBER="${BUILD_NUMBER:-${BASH_REMATCH[4]}}"
+  elif [[ "$artifact_name" =~ ^(.+)-([0-9]+(\.[0-9]+){0,2})-macos$ ]]; then
+    APP_NAME="${APP_NAME:-${BASH_REMATCH[1]}}"
+    VERSION="${VERSION:-${BASH_REMATCH[2]}}"
   fi
 }
 
@@ -185,11 +187,8 @@ fi
 APP_PATH="${APP_PATH:-}"
 APP_NAME="${APP_NAME:-}"
 VERSION="${VERSION:-}"
-BUILD_NUMBER="${BUILD_NUMBER:-}"
 FINAL_ZIP="${FINAL_ZIP:-}"
 CHECKSUM_PATH="${CHECKSUM_PATH:-}"
-RELEASE_TAG="${RELEASE_TAG:-}"
-RELEASE_TITLE="${RELEASE_TITLE:-}"
 
 if [[ -z "$APP_PATH" ]]; then
   APP_PATH="$(find "${RELEASE_DIR}/export" -maxdepth 1 -type d -name '*.app' -print -quit 2>/dev/null || true)"
@@ -201,10 +200,6 @@ fi
 
 if [[ -n "$APP_PATH" && -z "$VERSION" ]]; then
   VERSION="$(read_app_info_value "$APP_PATH" CFBundleShortVersionString)"
-fi
-
-if [[ -n "$APP_PATH" && -z "$BUILD_NUMBER" ]]; then
-  BUILD_NUMBER="$(read_app_info_value "$APP_PATH" CFBundleVersion)"
 fi
 
 if [[ -z "$FINAL_ZIP" ]]; then
@@ -221,11 +216,10 @@ fi
 
 [[ -f "$CHECKSUM_PATH" ]] || fail "Missing checksum file: $CHECKSUM_PATH"
 [[ -n "$VERSION" ]] || fail "Could not determine app version from $RELEASE_DIR"
-[[ -n "$BUILD_NUMBER" ]] || fail "Could not determine app build number from $RELEASE_DIR"
 
 APP_NAME="${APP_NAME:-Caffeinate}"
-TAG="${TAG:-${RELEASE_TAG:-v${VERSION}-${BUILD_NUMBER}}}"
-TITLE="${TITLE:-${RELEASE_TITLE:-${APP_NAME} ${VERSION} (${BUILD_NUMBER})}}"
+TAG="${TAG:-v${VERSION}}"
+TITLE="${TITLE:-${APP_NAME} ${VERSION}}"
 
 if [[ -n "$NOTES" && -n "$NOTES_FILE" ]]; then
   fail "Use either --notes or --notes-file, not both."
@@ -245,6 +239,7 @@ Title:             $TITLE
 Target ref:        $TARGET_REF
 Artifact zip:      $FINAL_ZIP
 Checksum:          $CHECKSUM_PATH
+Sparkle feed:      $RELEASE_DIR/appcast.xml
 Generate notes:    $GENERATE_NOTES
 Draft:             $DRAFT
 Prerelease:        $PRERELEASE
@@ -259,6 +254,44 @@ require_command plutil
 
 git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail "Not inside a git work tree: $REPO_ROOT"
 TARGET_SHA="$(git -C "$REPO_ROOT" rev-parse "${TARGET_REF}^{commit}")"
+
+REPO="${REPO:-$(cd "$REPO_ROOT" && gh repo view --json nameWithOwner --jq .nameWithOwner)}"
+RELEASE_URL="https://github.com/$REPO/releases"
+SPARKLE_BIN="${SPARKLE_BIN:-$RELEASE_DIR/SourcePackages/artifacts/sparkle/Sparkle/bin}"
+[[ -x "$SPARKLE_BIN/generate_appcast" ]] || fail "Missing Sparkle tools in $SPARKLE_BIN"
+
+# Sign and assess the exact archive that will be uploaded.
+WORK="$(mktemp -d "$RELEASE_DIR/sparkle.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+NAME="$(basename "$FINAL_ZIP")"
+(cd "$(dirname "$FINAL_ZIP")" && shasum -a 256 -c "$(basename "$CHECKSUM_PATH")")
+ditto -x -k "$FINAL_ZIP" "$WORK/unpacked"
+APP="$WORK/unpacked/$APP_NAME.app"
+codesign --verify --deep --strict "$APP"
+xcrun stapler validate "$APP"
+spctl --assess --type execute --verbose=2 "$APP"
+
+ACCOUNT="$(read_app_info_value "$APP" CFBundleIdentifier)"
+PUBLIC_KEY="$(read_app_info_value "$APP" SUPublicEDKey)"
+[[ -n "$PUBLIC_KEY" && "$("$SPARKLE_BIN/generate_keys" --account "$ACCOUNT" -p)" == "$PUBLIC_KEY" ]] || fail "Sparkle key mismatch for $ACCOUNT"
+[[ "$(read_app_info_value "$APP" SUFeedURL)" == "$RELEASE_URL/latest/download/appcast.xml" ]] || fail "The app's feed URL does not match $REPO"
+
+FEED="$WORK/feed"
+mkdir "$FEED"
+ln "$FINAL_ZIP" "$FEED/$NAME"
+if [[ -n "$NOTES_FILE" ]]; then
+  cp "$NOTES_FILE" "$FEED/${NAME%.zip}.md"
+elif [[ -n "$NOTES" ]]; then
+  printf '%s\n' "$NOTES" >"$FEED/${NAME%.zip}.md"
+fi
+"$SPARKLE_BIN/generate_appcast" --account "$ACCOUNT" --maximum-deltas 0 --embed-release-notes \
+  --link "$RELEASE_URL/tag/$TAG" --full-release-notes-url "$RELEASE_URL" \
+  --download-url-prefix "$RELEASE_URL/download/$TAG/" "$FEED"
+"$SPARKLE_BIN/sign_update" --account "$ACCOUNT" --verify "$FEED/appcast.xml"
+SIGNATURE="$(xmllint --xpath 'string(/rss/channel/item/enclosure/@*[local-name()="edSignature"])' "$FEED/appcast.xml")"
+[[ -n "$SIGNATURE" ]] || fail "Missing Sparkle archive signature"
+"$SPARKLE_BIN/sign_update" --account "$ACCOUNT" --verify "$FINAL_ZIP" "$SIGNATURE"
+mv "$FEED/appcast.xml" "$RELEASE_DIR/appcast.xml"
 
 REMOTE_TAG_EXISTS=0
 if git -C "$REPO_ROOT" ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
@@ -285,6 +318,8 @@ if [[ $REMOTE_TAG_EXISTS -eq 0 ]]; then
   log "Pushing tag ${TAG} to origin"
   git -C "$REPO_ROOT" push origin "refs/tags/${TAG}"
 else
+  git -C "$REPO_ROOT" fetch origin "refs/tags/${TAG}"
+  [[ "$(git -C "$REPO_ROOT" rev-parse 'FETCH_HEAD^{commit}')" == "$TARGET_SHA" ]] || fail "Remote tag $TAG points at a different revision."
   log "Using existing remote tag ${TAG}"
 fi
 
@@ -295,13 +330,11 @@ GH_CMD=(
   "$TAG"
   "$FINAL_ZIP"
   "$CHECKSUM_PATH"
+  "$RELEASE_DIR/appcast.xml"
+  --repo "$REPO"
   --verify-tag
   --title "$TITLE"
 )
-
-if [[ -n "$REPO" ]]; then
-  GH_CMD+=(-R "$REPO")
-fi
 
 if [[ $GENERATE_NOTES -eq 1 ]]; then
   GH_CMD+=(--generate-notes)

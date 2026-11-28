@@ -15,7 +15,8 @@ Options:
   --scheme NAME                 Xcode scheme. Default: Caffeinate
   --configuration NAME          Build configuration. Default: Release
   --team-id ID                  Apple Developer Team ID. Defaults to project setting.
-  --notary-profile NAME         notarytool keychain profile name.
+  --notary-profile NAME         Use a notarytool profile. Defaults to the signed-in Xcode account.
+  --resume PATH                 Finish an existing Xcode notarization submission.
   --signing-style STYLE         Export signing style: automatic or manual. Default: automatic
   --signing-certificate NAME    Manual export signing certificate override.
   --output-root PATH            Output directory root. Default: ./dist/release
@@ -52,7 +53,7 @@ project_setting() {
     -project "$PROJECT_PATH" \
     -scheme "$SCHEME" \
     -configuration "$CONFIGURATION" \
-    -showBuildSettings 2>/dev/null \
+    -destination "generic/platform=macOS" -onlyUsePackageVersionsFromResolvedFile -showBuildSettings 2>/dev/null \
     | sed -n "s/^[[:space:]]*${key} = //p" \
     | head -n 1 \
     | tr -d '\r'
@@ -66,7 +67,9 @@ write_export_options() {
 <plist version="1.0">
 <dict>
   <key>destination</key>
-  <string>export</string>
+  <string>${EXPORT_DESTINATION}</string>
+  <key>manageAppVersionAndBuildNumber</key>
+  <false/>
   <key>method</key>
   <string>developer-id</string>
   <key>signingStyle</key>
@@ -95,6 +98,7 @@ EOF
 
 write_release_metadata() {
   {
+    printf 'SPARKLE_BIN=%q\n' "$SPARKLE_BIN"
     printf 'RELEASE_DIR=%q\n' "$RELEASE_DIR"
     printf 'APP_NAME=%q\n' "$APP_NAME"
     printf 'APP_PATH=%q\n' "$APP_PATH"
@@ -108,11 +112,10 @@ write_release_metadata() {
     printf 'EXPORT_DIR=%q\n' "$EXPORT_DIR"
     printf 'NOTARY_SUBMISSION_JSON=%q\n' "$NOTARY_SUBMISSION_JSON"
     printf 'NOTARY_LOG_JSON=%q\n' "$NOTARY_LOG_JSON"
-    printf 'RELEASE_TAG=%q\n' "$RELEASE_TAG"
-    printf 'RELEASE_TITLE=%q\n' "$RELEASE_TITLE"
   } >"$RELEASE_METADATA_PATH"
 }
 
+RESUME_DIR=""
 PROJECT_PATH=""
 SCHEME="Caffeinate"
 CONFIGURATION="Release"
@@ -126,6 +129,10 @@ SKIP_NOTARIZATION=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --resume)
+      RESUME_DIR="$2"
+      shift 2
+      ;;
     --project)
       PROJECT_PATH="$2"
       shift 2
@@ -189,7 +196,6 @@ require_command xcodebuild
 require_command xcrun
 require_command ditto
 require_command codesign
-require_command defaults
 require_command shasum
 require_command plutil
 
@@ -200,66 +206,87 @@ APP_NAME="${APP_NAME//\$\(TARGET_NAME\)/$SCHEME}"
 
 [[ -n "$TEAM_ID" ]] || fail "Could not determine DEVELOPMENT_TEAM. Pass --team-id."
 
+EXPORT_DESTINATION=export
 if [[ $SKIP_NOTARIZATION -eq 0 && -z "$NOTARY_PROFILE" ]]; then
-  fail "Set --notary-profile or NOTARY_PROFILE, or use --skip-notarization."
+  EXPORT_DESTINATION=upload
+  ALLOW_PROVISIONING_UPDATES=1
 fi
 
-TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
-RELEASE_DIR="${OUTPUT_ROOT}/${TIMESTAMP}"
+if [[ -n "$RESUME_DIR" ]]; then
+  [[ "$EXPORT_DESTINATION" == upload && -f "$RESUME_DIR/submitted" ]] || fail "No Xcode submission to resume in $RESUME_DIR"
+  RELEASE_DIR="$(cd "$RESUME_DIR" && pwd)"
+else
+  mkdir -p "$OUTPUT_ROOT"
+  RELEASE_DIR="$(mktemp -d "${OUTPUT_ROOT}/$(date +%Y%m%d-%H%M%S).XXXXXX")"
+fi
+SPARKLE_BIN="$RELEASE_DIR/SourcePackages/artifacts/sparkle/Sparkle/bin"
 ARCHIVE_PATH="${RELEASE_DIR}/${SCHEME}.xcarchive"
 EXPORT_DIR="${RELEASE_DIR}/export"
 EXPORT_OPTIONS_PLIST="${RELEASE_DIR}/ExportOptions.plist"
 mkdir -p "$RELEASE_DIR"
 
-write_export_options
+if [[ -z "$RESUME_DIR" ]]; then
+  write_export_options
 
-log "Archiving ${SCHEME}"
-ARCHIVE_CMD=(
-  xcodebuild
-  archive
-  -project "$PROJECT_PATH"
-  -scheme "$SCHEME"
-  -configuration "$CONFIGURATION"
-  -destination "generic/platform=macOS"
-  -archivePath "$ARCHIVE_PATH"
-)
-if [[ $ALLOW_PROVISIONING_UPDATES -eq 1 ]]; then
-  ARCHIVE_CMD+=(-allowProvisioningUpdates)
-fi
-"${ARCHIVE_CMD[@]}"
+  log "Archiving ${SCHEME}"
+  ARCHIVE_CMD=(
+    xcodebuild
+    archive
+    -project "$PROJECT_PATH"
+    -scheme "$SCHEME"
+    -configuration "$CONFIGURATION"
+    -destination "generic/platform=macOS"
+    -clonedSourcePackagesDirPath "$RELEASE_DIR/SourcePackages"
+    -onlyUsePackageVersionsFromResolvedFile
+    -archivePath "$ARCHIVE_PATH"
+    "ARCHS=arm64 x86_64"
+    ONLY_ACTIVE_ARCH=NO
+  )
+  if [[ $ALLOW_PROVISIONING_UPDATES -eq 1 ]]; then
+    ARCHIVE_CMD+=(-allowProvisioningUpdates)
+  fi
+  "${ARCHIVE_CMD[@]}"
 
-log "Exporting Developer ID app"
-EXPORT_CMD=(
-  xcodebuild
-  -exportArchive
-  -archivePath "$ARCHIVE_PATH"
-  -exportPath "$EXPORT_DIR"
-  -exportOptionsPlist "$EXPORT_OPTIONS_PLIST"
-)
-if [[ $ALLOW_PROVISIONING_UPDATES -eq 1 ]]; then
-  EXPORT_CMD+=(-allowProvisioningUpdates)
+  log "Distributing Developer ID app"
+  EXPORT_CMD=(
+    xcodebuild
+    -exportArchive
+    -archivePath "$ARCHIVE_PATH"
+    -exportPath "$RELEASE_DIR/$EXPORT_DESTINATION"
+    -exportOptionsPlist "$EXPORT_OPTIONS_PLIST"
+  )
+  if [[ $ALLOW_PROVISIONING_UPDATES -eq 1 ]]; then
+    EXPORT_CMD+=(-allowProvisioningUpdates)
+  fi
+  "${EXPORT_CMD[@]}"
+  if [[ "$EXPORT_DESTINATION" == upload ]]; then touch "$RELEASE_DIR/submitted"; fi
 fi
-"${EXPORT_CMD[@]}"
+
+if [[ "$EXPORT_DESTINATION" == upload && ! -d "$EXPORT_DIR/$APP_NAME.app" ]]; then
+  log "Exporting the notarized app"
+  xcodebuild -exportNotarizedApp -archivePath "$ARCHIVE_PATH" -exportPath "$EXPORT_DIR" || \
+    fail "Check the Xcode notarization status. When accepted, run $0 --resume '$RELEASE_DIR'."
+fi
 
 APP_PATH="$(find "$EXPORT_DIR" -maxdepth 1 -type d -name '*.app' -print -quit)"
 [[ -n "$APP_PATH" ]] || fail "Export did not produce an .app in $EXPORT_DIR"
 
-VERSION="$(defaults read "${APP_PATH}/Contents/Info" CFBundleShortVersionString 2>/dev/null || echo "0.0.0")"
-BUILD_NUMBER="$(defaults read "${APP_PATH}/Contents/Info" CFBundleVersion 2>/dev/null || echo "0")"
-ARTIFACT_BASENAME="${APP_NAME}-${VERSION}-${BUILD_NUMBER}-macos"
+VERSION="$(plutil -extract CFBundleShortVersionString raw "$APP_PATH/Contents/Info.plist")"
+BUILD_NUMBER="$(plutil -extract CFBundleVersion raw "$APP_PATH/Contents/Info.plist")"
+ARTIFACT_BASENAME="${APP_NAME}-${VERSION}-macos"
 PRE_NOTARY_ZIP="${RELEASE_DIR}/${ARTIFACT_BASENAME}-for-notarization.zip"
 FINAL_ZIP="${RELEASE_DIR}/${ARTIFACT_BASENAME}.zip"
 CHECKSUM_PATH="${FINAL_ZIP}.sha256"
 NOTARY_SUBMISSION_JSON="${RELEASE_DIR}/notary-submission.json"
 NOTARY_LOG_JSON="${RELEASE_DIR}/notary-log.json"
-RELEASE_TAG="v${VERSION}-${BUILD_NUMBER}"
-RELEASE_TITLE="${APP_NAME} ${VERSION} (${BUILD_NUMBER})"
 RELEASE_METADATA_PATH="${RELEASE_DIR}/release-metadata.env"
 
 log "Verifying code signature"
 codesign --verify --deep --strict --verbose=2 "$APP_PATH"
 
-if [[ $SKIP_NOTARIZATION -eq 0 ]]; then
+if [[ "$EXPORT_DESTINATION" == upload ]]; then
+  xcrun stapler validate "$APP_PATH"
+elif [[ $SKIP_NOTARIZATION -eq 0 ]]; then
   log "Packaging app for notarization"
   ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$PRE_NOTARY_ZIP"
 
@@ -290,7 +317,7 @@ fi
 
 log "Creating release zip"
 ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$FINAL_ZIP"
-shasum -a 256 "$FINAL_ZIP" >"$CHECKSUM_PATH"
+(cd "$RELEASE_DIR" && shasum -a 256 "$(basename "$FINAL_ZIP")") >"$CHECKSUM_PATH"
 write_release_metadata
 
 cat <<EOF
@@ -303,7 +330,7 @@ Release artifacts:
   Metadata: $RELEASE_METADATA_PATH
 EOF
 
-if [[ $SKIP_NOTARIZATION -eq 0 ]]; then
+if [[ $SKIP_NOTARIZATION -eq 0 && -n "$NOTARY_PROFILE" ]]; then
   cat <<EOF
   Notary:   $NOTARY_SUBMISSION_JSON
   Log:      $NOTARY_LOG_JSON
@@ -312,5 +339,5 @@ fi
 
 cat <<EOF
 
-Upload ${FINAL_ZIP} and ${CHECKSUM_PATH} to your GitHub Release.
+Publish with ./scripts/create-github-release.sh --release-dir "${RELEASE_DIR}".
 EOF

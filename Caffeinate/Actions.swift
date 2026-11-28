@@ -16,7 +16,10 @@ private func runPmset(_ arguments: [String]) {
     do {
         try process.run()
         process.waitUntilExit()
+        if process.terminationStatus != 0 {
+            AppLog.power.error("pmset \(arguments.joined(separator: " "), privacy: .public) exited with status \(process.terminationStatus)")
+        }
     } catch {
-        print("Actions: failed to run pmset \(arguments): \(error)")
+        AppLog.power.error("Could not run pmset: \(error)")
     }
 }

@@ -98,12 +98,15 @@ extension ObservableState {
     }
 
     static func loadFromDisk() -> ObservableState {
-        if let data = try? Data(contentsOf: url),
-           let state = try? JSONDecoder().decode(State.self, from: data) {
-            return ObservableState(state: state)
+        do {
+            let data = try Data(contentsOf: url)
+            return ObservableState(state: try JSONDecoder().decode(State.self, from: data))
+        } catch CocoaError.fileReadNoSuchFile {
+            return ObservableState()
+        } catch {
+            AppLog.state.error("Could not load saved state: \(error)")
+            return ObservableState()
         }
-
-        return ObservableState(state: State())
     }
 
     func saveToDisk() {
@@ -111,7 +114,7 @@ extension ObservableState {
             let data = try JSONEncoder().encode(state)
             try data.write(to: ObservableState.url, options: .atomic)
         } catch {
-            print("ObservableState: failed to save state: \(error)")
+            AppLog.state.error("Could not save state: \(error)")
         }
     }
 }
