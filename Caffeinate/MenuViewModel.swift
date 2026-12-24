@@ -120,15 +120,14 @@ final class LaunchAtLoginService {
             switch service.status {
             case .enabled:
                 try service.unregister()
-            case .notRegistered:
+            // macOS reports .notFound for an app that has never been registered.
+            case .notRegistered, .notFound:
                 try service.register()
                 if service.status == .requiresApproval {
                     SMAppService.openSystemSettingsLoginItems()
                 }
             case .requiresApproval:
                 SMAppService.openSystemSettingsLoginItems()
-            case .notFound:
-                presentAlert(title: "Launch at Login Unavailable", message: "macOS could not find Caffeinate as a login item.")
             @unknown default:
                 presentAlert(title: "Launch at Login Unavailable", message: "macOS reported an unknown login item status.")
             }
@@ -159,10 +158,8 @@ final class LaunchAtLoginService {
             return .enabled
         case .requiresApproval:
             return .requiresApproval
-        case .notRegistered:
+        case .notRegistered, .notFound:
             return .notRegistered
-        case .notFound:
-            return .unavailable
         @unknown default:
             return .unavailable
         }
